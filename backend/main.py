@@ -501,6 +501,31 @@ def comparator_search(
 # ==========================================
 # ENDPOINTS DE OFERTAS & RADAR
 # ==========================================
+def _listable_filters() -> tuple:
+    """O que pode aparecer na listagem: disponível, com foto real e link direto (nunca página de busca)."""
+    return (
+        ProductModel.is_available == 1,
+        ~ProductModel.image_url.ilike("%unsplash.com%"),
+        ~ProductModel.affiliate_url.ilike("%s?k=%"),
+        ~ProductModel.affiliate_url.ilike("%lista.mercadolivre%"),
+        ~ProductModel.affiliate_url.ilike("%/busca/%"),
+        ~ProductModel.affiliate_url.ilike("%/search%"),
+        ~ProductModel.url.ilike("%s?k=%"),
+        ~ProductModel.url.ilike("%lista.mercadolivre%"),
+        ~ProductModel.url.ilike("%/busca/%"),
+        ~ProductModel.url.ilike("%/search%"),
+    )
+
+
+@app.get("/api/sitemap-ids")
+def get_sitemap_ids(db: Session = Depends(get_db)):
+    """Id e data de todas as ofertas listáveis, em uma consulta só.
+
+    Montar o sitemap paginando /api/deals eram ~300 pedidos, que esgotavam as conexões e derrubavam a API.
+    """
+    rows = db.query(ProductModel.id, ProductModel.last_updated).filter(*_listable_filters()).all()
+    return [{"id": product_id, "last_updated": seen.isoformat() if seen else None} for product_id, seen in rows]
+
 @app.get("/api/deals", response_model=List[DealOut])
 def list_deals(
     response: Response,
@@ -516,18 +541,7 @@ def list_deals(
     offset: int = Query(0, ge=0),
     db: Session = Depends(get_db)
 ):
-    query = db.query(ProductModel).filter(
-        ProductModel.is_available == 1,
-        ~ProductModel.image_url.ilike("%unsplash.com%"),
-        ~ProductModel.affiliate_url.ilike("%s?k=%"),
-        ~ProductModel.affiliate_url.ilike("%lista.mercadolivre%"),
-        ~ProductModel.affiliate_url.ilike("%/busca/%"),
-        ~ProductModel.affiliate_url.ilike("%/search%"),
-        ~ProductModel.url.ilike("%s?k=%"),
-        ~ProductModel.url.ilike("%lista.mercadolivre%"),
-        ~ProductModel.url.ilike("%/busca/%"),
-        ~ProductModel.url.ilike("%/search%")
-    )
+    query = db.query(ProductModel).filter(*_listable_filters())
 
     if category:
         query = query.filter(ProductModel.category == category)

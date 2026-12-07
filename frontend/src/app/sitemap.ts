@@ -2,7 +2,7 @@ import { MetadataRoute } from "next";
 import { getSitemapProducts } from "@/lib/server-api";
 import { SITE_URL, parseApiDate, productPath } from "@/lib/seo";
 
-// Gerado sob demanda: no build seriam ~300 chamadas à API de uma vez.
+// Gerado sob demanda, com os dados do momento.
 export const dynamic = "force-dynamic";
 
 // Páginas privadas (favoritos, alertas, afiliados, admin) ficam de fora de propósito.
@@ -25,8 +25,8 @@ interface SitemapCache {
   builtAt: number;
 }
 
-// Cache em memória do processo: a geração fria depende de ~300 chamadas à API e
-// pode levar dezenas de segundos com a VPS carregada; o Googlebot não pode esperar isso.
+// Cache em memória do processo: a geração fria baixa a lista inteira de ofertas e
+// pode demorar com a VPS carregada; o Googlebot não pode esperar isso.
 let cache: SitemapCache | null = null;
 let inflight: Promise<SitemapCache | null> | null = null;
 

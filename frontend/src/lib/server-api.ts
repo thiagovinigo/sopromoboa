@@ -7,8 +7,7 @@ const API_BASE =
 
 const REVALIDATE_SECONDS = 600;
 const REQUEST_TIMEOUT_MS = 8000;
-const SITEMAP_PAGE_SIZE = 100; // limite máximo aceito por /api/deals
-const SITEMAP_CONCURRENCY = 6;
+const SITEMAP_TIMEOUT_MS = 30000;
 const MAX_SITEMAP_PRODUCTS = 45000; // um sitemap aceita até 50.000 URLs
 
 interface DealsPage {
@@ -82,33 +81,16 @@ export function getStores(): Promise<StoreItem[] | null> {
   return getJson<StoreItem[]>("/api/stores");
 }
 
-function chunk<T>(items: T[], size: number): T[][] {
-  const groups: T[][] = [];
-  for (let i = 0; i < items.length; i += size) {
-    groups.push(items.slice(i, i + size));
-  }
-  return groups;
-}
-
-/** Lista id + última atualização de todos os produtos ativos, para o sitemap. */
+/**
+ * Id + última atualização de todas as ofertas listáveis, para o sitemap, em um pedido só.
+ * Paginar /api/deals eram ~300 pedidos, que esgotavam as conexões da API.
+ */
 export async function getSitemapProducts(): Promise<Pick<Deal, "id" | "last_updated">[]> {
-  const first = await getDealsPage({ limit: SITEMAP_PAGE_SIZE, offset: 0 });
-  if (!first) return [];
-
-  const total = Math.min(first.total, MAX_SITEMAP_PRODUCTS);
-  const offsets: number[] = [];
-  for (let offset = SITEMAP_PAGE_SIZE; offset < total; offset += SITEMAP_PAGE_SIZE) {
-    offsets.push(offset);
-  }
-
-  let collected = first.items;
-  for (const batch of chunk(offsets, SITEMAP_CONCURRENCY)) {
-    const pages = await Promise.all(
-      batch.map((offset) => getDealsPage({ limit: SITEMAP_PAGE_SIZE, offset }))
-    );
-    collected = [...collected, ...pages.flatMap((page) => page?.items ?? [])];
-  }
-
-  const uniqueById = new Map(collected.map((deal) => [deal.id, deal]));
-  return Array.from(uniqueById.values()).map(({ id, last_updated }) => ({ id, last_updated }));
+  const res = await fetch(`${API_BASE}/api/sitemap-ids`, {
+    cache: "no-store", // resposta grande demais para o cache de fetch do Next; o sitemap tem cache próprio
+    signal: AbortSignal.timeout(SITEMAP_TIMEOUT_MS),
+  });
+  if (!res.ok) throw new Error(`API respondeu ${res.status} em /api/sitemap-ids`);
+  const rows = (await res.json()) as Pick<Deal, "id" | "last_updated">[];
+  return rows.slice(0, MAX_SITEMAP_PRODUCTS);
 }
