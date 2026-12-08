@@ -34,6 +34,10 @@ from normalize import (
 from mercadolivre_client import search_catalog_listings
 from scraper_worker import run_worker_once
 from store_hunter_agent import StoreHunterAgent
+from seed_products import CURATED_PRODUCTS
+
+# Itens da antiga lista fixa (preço escrito no código): continuam no banco, mas não têm página.
+HARDCODED_PRODUCT_IDS = frozenset(item["id"] for item in CURATED_PRODUCTS)
 from lightning_robot import run_lightning_robot_cycle, robot_status
 from lomadee_client import PRODUCT_ID_PREFIX, affiliate_link_for_product, is_short_link
 from admin_auth import admin_guard, check_password, create_admin_token, is_admin_configured
@@ -726,7 +730,7 @@ def list_popular_deals(
 def get_deal_detail(product_id: str, db: Session = Depends(get_db)):
     """Retorna detalhes completos do produto, histórico de preços e itens similares."""
     product = db.query(ProductModel).filter(ProductModel.id == product_id).first()
-    if not product:
+    if not product or product_id in HARDCODED_PRODUCT_IDS:
         raise HTTPException(status_code=404, detail="Produto não encontrado")
 
     # Histórico de preços ordenado

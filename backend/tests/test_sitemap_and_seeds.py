@@ -31,6 +31,7 @@ def client():
         ("ok2", "https://loja.example/p2", 1),
         ("busca", "https://www.amazon.com.br/s?k=tv", 1),
         ("fora", "https://loja.example/p3", 0),
+        ("amz_iphone15_128", "https://loja.example/p4", 0),
     ):
         db.add(ProductModel(
             id=product_id, title=product_id, price=10.0, url=url, affiliate_url=url, image_url="https://i/x.jpg",
@@ -48,6 +49,12 @@ def test_sitemap_ids_list_exactly_what_the_listing_shows(client):
 
     assert sorted(row["id"] for row in sitemap) == sorted(deal["id"] for deal in listing) == ["ok1", "ok2"]
     assert set(sitemap[0]) == {"id", "last_updated"} and sitemap[0]["last_updated"]
+
+
+def test_product_from_the_old_hardcoded_list_has_no_page(client):
+    assert client.get("/api/deals/amz_iphone15_128").status_code == 404
+    assert client.get("/api/deals/ok1").status_code == 200
+    assert client.get("/api/deals/fora").status_code == 200  # item real que saiu de estoque mantém a página
 
 
 def test_worker_never_publishes_a_hardcoded_product_list():
