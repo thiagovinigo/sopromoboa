@@ -189,3 +189,39 @@ def test_links_api_key_prefers_the_dedicated_key_and_falls_back(monkeypatch):
 
     monkeypatch.delenv("LOMADEE_LINKS_API_KEY")
     assert lc.get_links_api_key() == "main"
+
+
+def _http_error(status):
+    import requests
+
+    response = requests.Response()
+    response.status_code = status
+    return requests.HTTPError(f"{status} Client Error", response=response)
+
+
+def _paged_api(monkeypatch, failing_page):
+    def fake_request(method, path, api_key, *, params=None, **kwargs):
+        if params["page"] == failing_page:
+            raise _http_error(400)
+        return {"data": [{"id": f"p{params['page']}"}]}
+
+    monkeypatch.setattr(lc, "_request", fake_request)
+
+
+def test_page_limit_of_the_api_ends_the_catalog_and_keeps_what_was_read(monkeypatch):
+    _paged_api(monkeypatch, failing_page=3)
+
+    assert [p["id"] for p in lc.iter_products("chave", max_pages=10)] == ["p1", "p2"]
+
+
+def test_bad_request_on_the_first_page_is_still_an_error(monkeypatch):
+    import requests
+
+    _paged_api(monkeypatch, failing_page=1)
+
+    with pytest.raises(requests.HTTPError):
+        list(lc.iter_products("chave", max_pages=10))
+
+
+def test_collector_leaves_half_of_the_rate_limit_to_the_other_site():
+    assert lc.MIN_REQUEST_INTERVAL_SECONDS >= 2.0

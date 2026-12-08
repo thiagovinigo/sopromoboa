@@ -23,7 +23,7 @@ load_dotenv(os.path.join(BASE_DIR, ".env"))
 API_BASE = "https://api.lomadee.com.br"
 REQUEST_TIMEOUT_SECONDS = 30
 CLICK_TIMEOUT_SECONDS = 8  # geração de link no clique do usuário não pode travar o redirecionamento
-MIN_REQUEST_INTERVAL_SECONDS = 1.05  # 60 req / 60 s por chave
+MIN_REQUEST_INTERVAL_SECONDS = 2.0  # a chave permite 60/min e é dividida com o MercaGym: usamos metade
 MAX_RETRIES_ON_RATE_LIMIT = 3
 MAX_RETRY_AFTER_SECONDS = 60
 PRODUCTS_PAGE_SIZE = 100
@@ -118,10 +118,17 @@ def index_brands(brands: Iterable[Dict[str, Any]]) -> Dict[str, Dict[str, Any]]:
 def iter_products(api_key: str, max_pages: int) -> Iterator[Dict[str, Any]]:
     """Percorre o catálogo página a página até esgotar ou atingir max_pages."""
     for page in range(1, max_pages + 1):
-        body = _request(
-            "GET", "/affiliate/products", api_key,
-            params={"page": page, "limit": PRODUCTS_PAGE_SIZE},
-        )
+        try:
+            body = _request(
+                "GET", "/affiliate/products", api_key,
+                params={"page": page, "limit": PRODUCTS_PAGE_SIZE},
+            )
+        except requests.HTTPError as err:
+            # A API recusa páginas além do teto dela (400 na 102ª): o que já foi lido continua valendo.
+            if page > 1 and err.response is not None and err.response.status_code == 400:
+                print(f"[Lomadee] A API recusou a página {page}; fim do catálogo disponível.")
+                return
+            raise
         data = body.get("data") or []
         if not data:
             return
