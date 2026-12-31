@@ -123,6 +123,9 @@ export default function RootLayout({
             </div>
 
             <div className="flex flex-col md:flex-row items-center justify-between gap-4 text-[11px] text-gray-400">
+              <a href="https://genaiprojetos.com.br/#contato" target="_blank" rel="noopener" className="underline underline-offset-2 hover:text-white transition-colors">
+                Desenvolvido por GenAI Projetos · Fale com a agência
+              </a>
               <div className="flex flex-wrap items-center justify-center md:justify-start gap-4">
                 <Link href="/sobre-nos" className="hover:text-white transition-colors">Sobre Nós</Link>
                 <Link href="/contato" className="hover:text-white transition-colors">Contato & Suporte</Link>
